@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard</title>
+  <link rel="stylesheet" href="style.css" />
+
+  <!-- <link rel="preload" href="./sad.glb" as="fetch" crossorigin /> -->
+  <!-- <link rel="preload" href="./mad.glb" as="fetch" crossorigin /> -->
+  <link rel="preload" href="./jellyfin.glb" as="fetch" crossorigin />
+
+  <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.4.0/model-viewer.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+</head>
+<body>
+
+  <!-- Pinned Header: Left Controls | Center Alert Banner | Right 3D Avatar -->
+  <header class="top-bar">
+    <div class="header-left">
+      <div class="toolbar">
+        <nav class="view-tabs" aria-label="Dashboard Sections">
+          <button class="tab-btn active" data-view="clusterView">Cluster Overview</button>
+          <button class="tab-btn" data-view="jellyfinView">Jellyfin Media <span class="badge-pill" id="jfNavCount">3</span></button>
+        </nav>
+
+        <div class="divider"></div>
+
+        <div class="sim-controls">
+          <button class="btn active" data-preset="normal">Normal</button>
+          <button class="btn" data-preset="warning">Warning</button>
+          <button class="btn" data-preset="critical">Critical</button>
+          <button class="btn outline" id="pauseStreamBtn">Pause</button>
+          <button class="btn outline" id="openSettingsBtn" title="Customize Colors & Layout">⚙ Settings</button>
+          <button class="btn outline" id="sleepBtn" title="Enter Screen Sleep Mode">☾ Sleep</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Center Dead-Space Status Notification Banner -->
+    <div class="alert-banner healthy" id="alertBanner" role="status">
+      <span class="alert-icon" id="alertIcon">✓</span>
+      <div class="alert-content">
+        <span class="alert-title" id="alertTitle">SYSTEMS NOMINAL</span>
+        <span class="alert-detail" id="alertDetail">All 4 nodes and 8 containers operating within normal thresholds.</span>
+      </div>
+    </div>
+
+    <!-- Upper-Right 3D Health Avatar -->
+    <div class="status-widget healthy" id="statusWidget">
+      <model-viewer
+        id="statusAvatar"
+        src="./happy.glb"
+        alt="Rack Health Status"
+        auto-rotate
+        auto-rotate-delay="0"
+        rotation-per-second="30deg"
+        shadow-intensity="1">
+      </model-viewer>
+      <div class="status-meta">
+        <span class="status-dot"></span>
+        <span id="statusText">Healthy</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- VIEW 1: Cluster Overview -->
+  <main class="view-section active" id="clusterView">
+    <section class="nodes-grid" id="nodesGrid"></section>
+
+    <!-- One shared 12-column grid. data-w = column span (of 12), data-h = row span -->
+    <section class="dash-grid" id="clusterGrid">
+      <div class="card chart-card resizable-box" data-id="chart-compute" data-chart="compute" data-w="6" data-h="4">
+        <div class="card-header">
+          <div class="drag-title">
+            <span class="drag-handle" title="Drag to reorder">⋮⋮</span>
+            <h2>Compute &amp; Memory</h2>
+          </div>
+          <div class="card-actions">
+            <span class="card-tag" id="selectedNodeLabel">All Nodes</span>
+            <span class="expand-hint">⤢ Enlarge</span>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="computeChart"></canvas>
+        </div>
+        <div class="resize-grip" title="Drag corner to resize"></div>
+      </div>
+
+      <div class="card chart-card resizable-box" data-id="chart-io" data-chart="io" data-w="6" data-h="4">
+        <div class="card-header">
+          <div class="drag-title">
+            <span class="drag-handle" title="Drag to reorder">⋮⋮</span>
+            <h2>10GbE Net &amp; ZFS I/O</h2>
+          </div>
+          <div class="card-actions">
+            <span class="card-tag">MB/s</span>
+            <span class="expand-hint">⤢ Enlarge</span>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="ioChart"></canvas>
+        </div>
+        <div class="resize-grip" title="Drag corner to resize"></div>
+      </div>
+
+      <section class="card containers-card resizable-box" data-id="containers-box" data-w="12" data-h="3">
+        <div class="card-header">
+          <div class="drag-title">
+            <span class="drag-handle" title="Drag to reorder">⋮⋮</span>
+            <h2>Running Containers &amp; Services</h2>
+          </div>
+          <span class="card-tag" id="containerCount">8 Active</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Service</th>
+                <th>Host Node</th>
+                <th>Status</th>
+                <th>CPU</th>
+                <th>RAM</th>
+                <th>Uptime</th>
+              </tr>
+            </thead>
+            <tbody id="containersBody"></tbody>
+          </table>
+        </div>
+        <div class="resize-grip" title="Drag corner to resize"></div>
+      </section>
+    </section>
+  </main>
+
+  <!-- VIEW 2: Jellyfin Media Section -->
+  <main class="view-section" id="jellyfinView">
+    <div class="dash-grid" id="jellyfinGrid">
+      <section class="card jf-hero-card resizable-box" data-id="jf-hero" data-w="4" data-h="8">
+        <div class="card-header">
+          <div class="drag-title">
+            <span class="drag-handle" title="Drag to reorder">⋮⋮</span>
+            <h2>Jellyfin Media Server</h2>
+          </div>
+          <span class="pill running">ONLINE &bull; v10.9</span>
+        </div>
+
+        <div class="jf-logo-stage">
+          <model-viewer
+            id="jellyfinLogo3D"
+            src="./jellyfin.glb"
+            alt="3D Jellyfin Logo"
+            auto-rotate
+            auto-rotate-delay="0"
+            rotation-per-second="25deg"
+            shadow-intensity="1">
+          </model-viewer>
+        </div>
+
+        <div class="jf-stats-row">
+          <div class="jf-stat">
+            <span class="jf-stat-val" id="jfActiveUsers">3</span>
+            <span class="jf-stat-lbl">Active Streams</span>
+          </div>
+          <div class="jf-stat">
+            <span class="jf-stat-val" id="jfTranscodes">1 HW</span>
+            <span class="jf-stat-lbl">QuickSync QSV</span>
+          </div>
+          <div class="jf-stat">
+            <span class="jf-stat-val" id="jfBitrate">48.4 Mbps</span>
+            <span class="jf-stat-lbl">Total Bandwidth</span>
+          </div>
+        </div>
+        <div class="resize-grip" title="Drag corner to resize"></div>
+      </section>
+
+      <section class="card jf-sessions-card resizable-box" data-id="jf-sessions" data-w="8" data-h="4">
+        <div class="card-header">
+          <div class="drag-title">
+            <span class="drag-handle" title="Drag to reorder">⋮⋮</span>
+            <h2>Current Active Users</h2>
+          </div>
+          <span class="card-tag">Live Telemetry</span>
+        </div>
+        <div class="sessions-list" id="jfSessionsList"></div>
+        <div class="resize-grip" title="Drag corner to resize"></div>
+      </section>
+
+      <section class="card chart-card jf-chart-card resizable-box" data-id="jf-chart" data-chart="jellyfin" data-w="8" data-h="4">
+        <div class="card-header">
+          <div class="drag-title">
+            <span class="drag-handle" title="Drag to reorder">⋮⋮</span>
+            <h2>Stream Bitrate &amp; GPU Decode</h2>
+          </div>
+          <div class="card-actions">
+            <span class="card-tag">Mbps / %</span>
+            <span class="expand-hint">⤢ Enlarge</span>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="jellyfinChart"></canvas>
+        </div>
+        <div class="resize-grip" title="Drag corner to resize"></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Modal 1: Enlarged Graph -->
+  <dialog id="chartModal" class="modal-dialog">
+    <div class="modal-inner">
+      <div class="modal-header">
+        <h2 id="modalChartTitle">Detailed Telemetry</h2>
+        <button class="btn outline" id="closeModalBtn">✕ Close (Esc)</button>
+      </div>
+      <div class="modal-chart-wrap">
+        <canvas id="modalCanvas"></canvas>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Modal 2: Theme & Layout Settings Panel -->
+  <dialog id="settingsModal" class="modal-dialog settings-dialog">
+    <div class="modal-inner">
+      <div class="modal-header">
+        <h2>Dashboard Theme &amp; Settings</h2>
+        <button class="btn outline" id="closeSettingsBtn">✕ Done</button>
+      </div>
+
+      <div class="settings-grid">
+        <div class="setting-group">
+          <h3>Theme Presets</h3>
+          <div class="preset-swatches">
+            <button class="btn" data-theme="midnight">Midnight Blue</button>
+            <button class="btn" data-theme="oled">True OLED Black</button>
+            <button class="btn" data-theme="matrix">Terminal Green</button>
+            <button class="btn" data-theme="amber">Industrial Amber</button>
+          </div>
+        </div>
+
+        <div class="setting-group">
+          <h3>Custom Colors</h3>
+          <label class="color-row"><span>Background</span><input type="color" id="pickBg" value="#0b0f17" /></label>
+          <label class="color-row"><span>Card Surface</span><input type="color" id="pickSurface" value="#131926" /></label>
+          <label class="color-row"><span>Primary Accent</span><input type="color" id="pickAccent" value="#58a6ff" /></label>
+          <label class="color-row"><span>Healthy Status</span><input type="color" id="pickHealthy" value="#2ea043" /></label>
+          <label class="color-row"><span>Warning Status</span><input type="color" id="pickWarning" value="#d29922" /></label>
+          <label class="color-row"><span>Critical Status</span><input type="color" id="pickCritical" value="#f85149" /></label>
+        </div>
+
+        <div class="setting-group">
+          <h3>Behavior &amp; Layout</h3>
+          <label class="toggle-row">
+            <input type="checkbox" id="autoWakeToggle" checked />
+            <span>Auto-wake screen on Critical Alert</span>
+          </label>
+          <div class="settings-actions">
+            <button class="btn outline" id="resetSizesBtn">Reset Box Sizes</button>
+            <button class="btn outline" id="resetLayoutBtn">Reset Card Order</button>
+            <button class="btn outline" id="resetColorsBtn">Reset Default Colors</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Always-On Panel Sleep Overlay (OLED Burn-In Safe) -->
+  <div class="sleep-overlay" id="sleepOverlay" aria-hidden="true">
+    <div class="sleep-floater" id="sleepFloater">
+      <div class="sleep-clock" id="sleepClock">12:00</div>
+      <div class="sleep-status">
+        <span class="sleep-dot healthy" id="sleepDot"></span>
+        <span id="sleepStatusText">RACK HEALTHY • TAP ANYWHERE TO WAKE</span>
+      </div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
